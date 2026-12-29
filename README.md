@@ -127,3 +127,13 @@ La mappa è una simulazione basata sui dati disponibili al momento
 dell'esecuzione, non una garanzia di copertura. Altimetria, antenne, ostacoli
 locali, ambienti interni e interferenze possono rendere il segnale reale
 diverso da quello stimato.
+
+## Licenza
+
+Il codice originale di questo progetto è distribuito con la GNU Affero
+General Public License v3.0 (`AGPL-3.0`); il testo completo è nel file
+[`LICENSE`](LICENSE). L'uso commerciale è consentito. Se distribuisci una
+versione modificata, devi renderne disponibile il codice sorgente con la
+stessa licenza; lo stesso vale se offri ad altri l'accesso via rete a una
+versione modificata. Le dipendenze, i dati e i servizi di terze parti restano
+soggetti alle rispettive licenze e condizioni.
