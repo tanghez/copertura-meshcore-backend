@@ -2,22 +2,24 @@
 const SIM = {avvia(mappa, c, siti) {
   // stesso aspetto del pannello layer (classi .mc); qui solo posizione e parti proprie
   const box = L.DomUtil.create("div", "mc sim chiuso", mappa.getContainer());
-  const RAMPA = ["#a5f3fc", "#22d3ee", "#0284c7", "#1e3a8a"], BORDO = "#082f49", RIGHE = "#06b6d4";
+  // stessa scala della copertura generale; colore unico per il contributo aggiuntivo
+  const AGGIUNTA = "#06b6d4", ALFA = 160;
   box.innerHTML = `<style>
+    .leaflet-image-layer{image-rendering:pixelated}
     .mc.sim{top:auto;left:auto;right:12px;bottom:30px;max-height:calc(100% - 120px)}
-    .sim .campi{display:flex;gap:6px}.sim .campi label{flex:1}
+    .sim .campi{display:flex;gap:6px}.sim .campi label{flex:1;text-transform:none}
     .sim input{box-sizing:border-box;width:100%;margin-top:3px;padding:4px 8px;border:1px solid #d1d5db;border-radius:8px;
      background:#fff;color:#111827;font:inherit}
     .sim .seg{margin-top:8px}.sim button:disabled{opacity:.45;cursor:default}
     .sim .voce-s{display:flex;align-items:stretch;gap:2px;margin-top:4px}
-    .mc.sim .s-riga{flex:1;text-align:left;padding:5px 7px;border-left:3px solid transparent;background:#f3f4f6}
-    .mc.sim .s-riga:hover,.mc.sim .s-x:hover{background:#e0f2fe}
-    .mc.sim .on .s-riga{background:#cffafe;border-left-color:#0284c7;font-weight:600}
+    .mc.sim .s-riga{flex:1;text-align:left;padding:5px 7px;background:#f3f4f6}
+    .mc.sim .s-riga:hover,.mc.sim .s-x:hover{background:#e5e7eb}
+    .mc.sim .on .s-riga{background:#dbeafe}
     .sim .s-x{color:#6b7280;padding:0 7px}
     .sim summary{cursor:pointer;margin-top:8px;font-weight:600}.sim .elenco{max-height:130px;overflow:auto}
     .sim .elenco div{padding:3px 0;border-bottom:1px solid #f3f4f6}
     .sim .chiave{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:11px;color:#6b7280}
-    .sim .chiave i{width:14px;height:10px;border:2px solid ${BORDO};border-radius:2px}
+    .sim .chiave i{width:14px;height:10px;border-radius:2px;background:${AGGIUNTA}}
     @media (max-width:600px){.mc.sim{top:8px;bottom:auto;left:8px;right:54px;max-height:40%}.mc.sim.chiuso{right:auto}}
     </style>
     <header id="s-testa"><b>Simula ripetitore</b><span id="s-freccia">&#9660;</span></header><main>
@@ -26,16 +28,16 @@ const SIM = {avvia(mappa, c, siti) {
     <label>dBm<input id="s-p" type="number" value="${c.ptx}"></label>
     <label>dBi<input id="s-g" type="number" value="${c.g_tx}"></label></div>
     <div class="seg"><button id="s-via" class="on" disabled>Calcola</button></div>
-    <div id="s-leg" hidden><label>Nuova copertura</label>
-    <div class="barra" style="border:2px solid ${BORDO};background:linear-gradient(90deg,${RAMPA})"></div>
-    <div class="tacche"><span>${Math.round(c.scala_min)} dBm</span><span>&ge; ${Math.round(c.scala_max)}</span></div>
-    <div class="chiave"><i style="background:repeating-linear-gradient(45deg,${RIGHE} 0 2px,transparent 2px 5px)"></i>Già coperta dalla rete</div></div>
+    <div id="s-leg" hidden><div id="s-leg-piena"><label>Segnale del nuovo ripetitore</label>
+    <div class="barra" style="background:linear-gradient(90deg,${c.scala})"></div>
+    <div class="tacche"><span>${Math.round(c.scala_min)} dBm</span><span>&ge; ${Math.round(c.scala_max)}</span></div></div>
+    <div id="s-leg-nuova" class="chiave"><i></i>Copertura aggiunta alla rete</div></div>
     <div id="s-tab"></div><div id="s-link"></div></main>`;
   L.DomEvent.disableClickPropagation(box); L.DomEvent.disableScrollPropagation(box);
   const $ = id => box.querySelector("#" + id), strati = L.layerGroup().addTo(mappa);
   // sotto collegamenti e pallini dei ripetitori, sopra la copertura esistente
   mappa.createPane("sim").style.cssText = "z-index:350;pointer-events:none";
-  let punto, segno, attiva, occupato = false, numero = 0;
+  let punto, segno, attiva, strato, occupato = false, numero = 0;
   const chiuso = () => box.classList.contains("chiuso");
 
   function posiziona(dove) {
@@ -44,7 +46,7 @@ const SIM = {avvia(mappa, c, siti) {
     $("s-via").disabled = occupato;
   }
   function pulisci() {
-    strati.clearLayers(); attiva = null; $("s-link").textContent = ""; $("s-leg").hidden = true;
+    strati.clearLayers(); attiva = strato = null; $("s-link").textContent = ""; $("s-leg").hidden = true;
     $("s-tab").querySelectorAll(".on").forEach(r => r.classList.remove("on"));
   }
   $("s-testa").onclick = () => {
@@ -57,24 +59,23 @@ const SIM = {avvia(mappa, c, siti) {
     $("s-stato").textContent = punto.lat.toFixed(4) + ", " + punto.lng.toFixed(4);
   });
 
-  // righe diagonali di passo fisso sullo schermo, ritagliate sulla zona gia' coperta
-  const motivo = Object.assign(document.createElement("canvas"), {width: 8, height: 8});
-  for (let i = 0; i < 64; i++) if ((i % 8 + (i >> 3)) % 8 < 3) {
-    const g = motivo.getContext("2d"); g.fillStyle = RIGHE; g.fillRect(i % 8, i >> 3, 1, 1); }
-  const Righe = L.GridLayer.extend({createTile(k, fatto) {
-    const t = Object.assign(document.createElement("canvas"), {width: 256, height: 256});
-    const {img, x0, y0} = this.options, f = 2 ** (k.z - c.zoom);
-    img.decode().then(() => { const g = t.getContext("2d"); g.imageSmoothingEnabled = false;
-      g.drawImage(img, k.x * 256 / f - x0, k.y * 256 / f - y0, 256 / f, 256 / f, 0, 0, 256, 256);
-      g.globalCompositeOperation = "source-in"; g.fillStyle = g.createPattern(motivo, "repeat");
-      g.fillRect(0, 0, 256, 256); fatto(null, t); }, fatto);
-    return t;
-  }});
+  // copertura generale accesa (Segnale o Numero): del nuovo ripetitore solo cio' che aggiunge
+  const generali = ["mc-segnale", "mc-numero"].map(id => document.getElementById(id));
+  const generale = () => generali.some(b => b.classList.contains("on"));
+  function vista() {
+    if (!attiva) return;
+    const solo = generale();
+    strato.setUrl(solo ? attiva.nuove : attiva.piena);
+    strato.setOpacity(document.getElementById("mc-op").value / 100);
+    $("s-leg-piena").hidden = solo; $("s-leg-nuova").style.display = solo ? "" : "none";
+  }
+  generali.forEach(b => b.addEventListener("click", vista));
+  document.getElementById("mc-op").addEventListener("input", vista);
 
   function mostra(p) {
     pulisci(); posiziona(p.dove); attiva = p; p.voce.classList.add("on"); $("s-leg").hidden = false;
-    new Righe({pane: "sim", img: Object.assign(new Image(), {src: p.maschera}), x0: p.x0, y0: p.y0}).addTo(strati);
-    L.imageOverlay(p.img, p.angoli, {pane: "sim", zIndex: 2}).addTo(strati);
+    strato = L.imageOverlay(p.piena, p.angoli, {pane: "sim", className: "leaflet-image-layer"}).addTo(strati);
+    vista();
     $("s-stato").textContent = `Simulazione #${p.n}`;
     $("s-link").innerHTML = `<details><summary>Collegabili (${p.link.length})</summary><div class="elenco"></div></details>`;
     p.link.forEach(([nome, la, lo, km, dbm]) => {
@@ -88,11 +89,14 @@ const SIM = {avvia(mappa, c, siti) {
   function aggiungi(p) {
     p.voce = $("s-tab").appendChild(document.createElement("div")); p.voce.className = "voce-s";
     const riga = p.voce.appendChild(document.createElement("button")), via = p.voce.appendChild(document.createElement("button"));
-    riga.className = "s-riga"; riga.title = "Mostra sulla mappa";
+    riga.className = "s-riga"; riga.title = "Mostra o nascondi sulla mappa";
     [`#${p.n} · ${p.h} m · ${p.gtx} dBi · ${p.ptx} dBm`,
      `${Math.round(p.totale)} km² · nuova +${p.nuova.toFixed(1)} km² · ${p.link.length} rpt`]
       .forEach(t => riga.appendChild(document.createElement("div")).textContent = t);
-    riga.onclick = () => mostra(p);
+    riga.onclick = () => {
+      if (attiva !== p) return mostra(p);
+      pulisci(); $("s-stato").textContent = `Simulazione #${p.n} nascosta.`;
+    };
     via.className = "s-x"; via.textContent = "✕"; via.title = `Cancella la simulazione #${p.n}`;
     via.onclick = () => {
       if (attiva === p) { pulisci(); if (segno) segno.remove(); segno = punto = null; $("s-via").disabled = true;
@@ -121,12 +125,13 @@ const SIM = {avvia(mappa, c, siti) {
         (lo + 180) / 360 * n256 - x0, (1 - Math.asinh(Math.tan(la * R)) / Math.PI) / 2 * n256 - y0) ) || italia.closePath());
       italia.fill(); } else italia.fillRect(0, 0, L_, L_);
     const vecchia = rete.getImageData(0, 0, L_, L_).data, terra = italia.getImageData(0, 0, L_, L_).data;
-    const g = tela().getContext("2d"), img = g.createImageData(L_, L_), na = raggi.length;
-    const m = tela().getContext("2d"), gia = m.createImageData(L_, L_), coperto = new Uint8Array(L_ * L_);
-    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), fermi = RAMPA.map(rgb), bordo = rgb(BORDO);
+    const na = raggi.length, piena = tela().getContext("2d"), nuove = tela().getContext("2d");
+    const tutto = piena.createImageData(L_, L_), solo = nuove.createImageData(L_, L_);
+    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const fermi = c.scala.map(rgb), aggiunta = [...rgb(AGGIUNTA), ALFA];
     const colori = Array.from({length: 256}, (_, i) => { const v = i / 255 * (fermi.length - 1);
       const k = Math.min(v | 0, fermi.length - 2);
-      return [...fermi[k].map((a, j) => a + (fermi[k + 1][j] - a) * (v - k)), 230]; });
+      return [...fermi[k].map((a, j) => a + (fermi[k + 1][j] - a) * (v - k)), ALFA]; });
     let totale = 0, nuova = 0;
     for (let y = 0; y < L_; y++) {
       const km2 = (156543.03392 * Math.cos(ll(0, y0 + y + .5)[0] * R) / 2 ** z / 1000) ** 2;
@@ -139,16 +144,12 @@ const SIM = {avvia(mappa, c, siti) {
         if (dbm < c.sens) continue;
         const i = 4 * (y * L_ + x), nuovo = !vecchia[i + 3];
         if (terra[i + 3] > 127) { totale += km2; if (nuovo) nuova += km2; }
-        coperto[y * L_ + x] = 1;
-        if (nuovo) img.data.set(colori[Math.round(255 * Math.min(1, Math.max(0, (dbm - c.scala_min) / (c.scala_max - c.scala_min))))], i);
-        else gia.data[i + 3] = 255;
+        tutto.data.set(colori[Math.round(255 * Math.min(1, Math.max(0, (dbm - c.scala_min) / (c.scala_max - c.scala_min))))], i);
+        if (nuovo) solo.data.set(aggiunta, i);
       }
     }
-    // contorno scuro: pixel coperti a meno di 2 pixel dal vuoto
-    for (let j = 0; j < coperto.length; j++)
-      if (coperto[j] && [1, 2, L_, 2 * L_].some(d => !coperto[j - d] || !coperto[j + d])) img.data.set([...bordo, 255], 4 * j);
-    g.putImageData(img, 0, 0); m.putImageData(gia, 0, 0);
-    return {totale, nuova, x0, y0, img: g.canvas.toDataURL(), maschera: m.canvas.toDataURL(),
+    piena.putImageData(tutto, 0, 0); nuove.putImageData(solo, 0, 0);
+    return {totale, nuova, x0, y0, piena: piena.canvas.toDataURL(), nuove: nuove.canvas.toDataURL(),
       angoli: [ll(x0, y0), ll(x0 + L_, y0 + L_)]};
   }
 
