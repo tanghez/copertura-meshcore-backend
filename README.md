@@ -6,8 +6,17 @@ elevazione del terreno. La mappa aggiornata è disponibile su
 [copertura-meshcore-italia.tanghez.workers.dev](https://copertura-meshcore-italia.tanghez.workers.dev).
 
 La mappa mostra il segnale stimato, il numero di siti ripetitori (apparati
-vicini vengono raggruppati) e i collegamenti osservati, con marker, legenda e
-sfondi cartografici selezionabili.
+vicini vengono raggruppati) e i collegamenti osservati. Include:
+
+- segnali e conteggi su tessere separate, con legenda e opacità regolabile;
+- sfondi Chiara, Stradale, Rilievo e OpenStreetMap;
+- collegamenti locali e dorsali, separati e filtrabili;
+- marker dei ripetitori, distanze e numero medio di passaggi nelle finestre
+  di 6 ore;
+- un simulatore interattivo per valutare un nuovo ripetitore direttamente nel
+  browser;
+- regole di cache che evitano di ricalcolare i ripetitori e i parametri
+  radio invariati.
 
 ## Avvio rapido
 
@@ -84,8 +93,25 @@ superati. Per ricalcolare tutto da zero, elimina `cache_rpt/`.
 
 ## Simulare un nuovo ripetitore
 
-`simula.py` stima, in locale, che cosa aggiungerebbe un ripetitore in una
-posizione scelta, confrontando più altezze d'antenna:
+Nella mappa pubblicata è disponibile il pannello **«Simula ripetitore»**:
+
+1. apri il pannello in basso a destra;
+2. tocca la mappa per scegliere la posizione;
+3. imposta altezza dell'antenna, potenza e guadagno;
+4. premi **Calcola**.
+
+Ogni simulazione viene mantenuta in elenco e può essere mostrata o rimossa
+singolarmente. Il risultato distingue il segnale totale del nuovo ripetitore
+dalla copertura aggiunta rispetto alla rete già presente. Il pannello può
+inoltre elencare i ripetitori collegabili, disegnare i relativi collegamenti
+e mostrarli o nasconderli senza modificare i layer della rete principale.
+
+Il calcolo nel browser usa ITM compilato in WebAssembly, Terrain Tiles AWS e
+più worker per le direzioni radio. È disponibile solo nella mappa pubblicata
+generata con il workflow di aggiornamento.
+
+Per simulazioni da riga di comando, `simula.py` confronta più altezze d'antenna
+e genera un unico file HTML:
 
 ```bash
 python3 simula.py "45.54552367651256, 10.279795590132283" --altezze 2 5 10 20 --nome "Colle" --itm ./libitm.so
@@ -133,14 +159,18 @@ rm -rf dem_cache cache_rpt
 ```
 
 La cartella `traffico/` contiene campioni compressi dei collegamenti osservati,
-conservati per 30 giorni e usati per mostrare le statistiche dei link.
+conservati per 30 giorni e usati per mostrare le statistiche dei link. Ogni
+campione contiene soltanto coppie di coordinate e conteggi, non identificativi
+dei pacchetti o altri dettagli dei dispositivi.
 
 ## Aggiornamento e pubblicazione
 
-Il workflow `.github/workflows/aggiorna.yml` aggiorna la mappa ogni lunedì
+Il workflow `.github/workflows/aggiorna.yml` aggiorna la mappa ogni giorno
 alle 02:00 UTC e può essere avviato manualmente da GitHub Actions. Scarica lo
-snapshot, aggiorna le cache e pubblica su Cloudflare Pages/Workers Assets;
-riutilizza i calcoli ITM già validi e pubblica solo se trova più di 800 siti.
+snapshot, aggiorna le cache, prepara ITM nativo riutilizzandone la compilazione
+quando disponibile e compila ITM WebAssembly. Pubblica su Cloudflare
+Pages/Workers Assets riutilizzando i calcoli ITM già validi e solo se trova
+più di 800 siti.
 
 Il workflow `.github/workflows/raccogli.yml` campiona i collegamenti ogni
 quattro ore tramite `raccogli.py` e aggiorna la cartella `traffico/`.
