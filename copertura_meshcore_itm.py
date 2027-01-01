@@ -930,6 +930,10 @@ def salva_html(siti, c, gx0, gy0, gx1, gy1):
         html = html.replace(chiave, valore)
     m.get_root().header.add_child(folium.Element(
         '<meta name="viewport" content="width=device-width, initial-scale=1">' + STILE))
+    # simulazione di un nuovo ripetitore nel browser (cartella web/)
+    chiavi = CHIAVI_ITM + ("ptx", "g_tx", "g_rx", "perdite", "ostacoli", "sens", "unisci")
+    html += ('<script src="web/sim.js"></script><script>window.addEventListener("load", function () {'
+             f'SIM.avvia({m.get_name()}, {json.dumps({k: c[k] for k in chiavi})}, {dati});}});</script>')
     m.get_root().html.add_child(folium.Element(html))
     m.fit_bounds([[south, west], [north, east]])
     m.save("copertura.html")
