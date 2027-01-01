@@ -751,7 +751,7 @@ STILE = """<style>
 .mc .tacche{display:flex;justify-content:space-between;font-size:11px;color:#6b7280;margin-top:3px}
 .mc .tacche i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:3px}
 .mc .nota{margin-top:8px;font-size:10px;color:#9ca3af}
-@media (max-width:600px){.mc{top:auto;bottom:44px;left:8px;right:8px;width:auto;max-height:60%}
+@media (max-width:600px){.mc{top:auto;bottom:44px;left:8px;right:8px;width:auto;max-height:calc(60% - 60px)}
  .mc.chiuso{right:auto}}
 </style>"""
 
@@ -931,7 +931,8 @@ def salva_html(siti, c, gx0, gy0, gx1, gy1):
     m.get_root().header.add_child(folium.Element(
         '<meta name="viewport" content="width=device-width, initial-scale=1">' + STILE))
     # simulazione di un nuovo ripetitore nel browser (cartella web/)
-    chiavi = CHIAVI_ITM + ("ptx", "g_tx", "g_rx", "perdite", "ostacoli", "sens", "unisci")
+    chiavi = CHIAVI_ITM + ("ptx", "g_tx", "g_rx", "perdite", "ostacoli", "sens", "unisci",
+                         "scala_min", "scala_max")
     html += ('<script src="web/sim.js"></script><script>window.addEventListener("load", function () {'
              f'SIM.avvia({m.get_name()}, {json.dumps({k: c[k] for k in chiavi})}, {dati});}});</script>')
     m.get_root().html.add_child(folium.Element(html))
