@@ -3,7 +3,7 @@ const SIM = {avvia(mappa, c, siti) {
   // stesso aspetto del pannello layer (classi .mc); qui solo posizione e parti proprie
   const box = L.DomUtil.create("div", "mc sim chiuso", mappa.getContainer());
   // stessa scala della copertura generale; colore unico per il contributo aggiuntivo
-  const AGGIUNTA = "#06b6d4", ALFA = 160;
+  const AGGIUNTA = "#06b6d4", ALFA = 160, COLORE_LINK = "#7c3aed";
   box.innerHTML = `<style>
     .leaflet-image-layer{image-rendering:pixelated}
     .mc.sim{top:auto;left:auto;right:12px;bottom:30px;max-height:calc(100% - 120px)}
@@ -11,6 +11,7 @@ const SIM = {avvia(mappa, c, siti) {
     .sim input{box-sizing:border-box;width:100%;margin-top:3px;padding:4px 8px;border:1px solid #d1d5db;border-radius:8px;
      background:#fff;color:#111827;font:inherit}
     .sim .seg{margin-top:8px}.sim button:disabled{opacity:.45;cursor:default}
+    .sim .seg #s-link-toggle{white-space:nowrap}
     .sim .voce-s{display:flex;align-items:stretch;gap:2px;margin-top:4px}
     .mc.sim .s-riga{flex:1;text-align:left;padding:5px 7px;background:#f3f4f6}
     .mc.sim .s-riga:hover,.mc.sim .s-x:hover{background:#e5e7eb}
@@ -20,6 +21,7 @@ const SIM = {avvia(mappa, c, siti) {
     .sim .elenco div{padding:3px 0;border-bottom:1px solid #f3f4f6}
     .sim .chiave{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:11px;color:#6b7280}
     .sim .chiave i{width:14px;height:10px;border-radius:2px;background:${AGGIUNTA}}
+    .sim .chiave-rpt i{width:9px;height:9px;border-radius:50%;background:${COLORE_LINK}}
     @media (max-width:600px){.mc.sim{top:8px;bottom:auto;left:8px;right:54px;max-height:40%}.mc.sim.chiuso{right:auto}}
     </style>
     <header id="s-testa"><b>Simula ripetitore</b><span id="s-freccia">&#9660;</span></header><main>
@@ -27,7 +29,8 @@ const SIM = {avvia(mappa, c, siti) {
     <div class="campi"><label>Antenna m<input id="s-h" type="number" value="5" min="0.5" max="3000" step="0.5"></label>
     <label>dBm<input id="s-p" type="number" value="${c.ptx}"></label>
     <label>dBi<input id="s-g" type="number" value="${c.g_tx}"></label></div>
-    <div class="seg"><button id="s-via" class="on" disabled>Calcola</button></div>
+    <div class="seg"><button id="s-via" class="on" disabled>Calcola</button>
+    <button id="s-link-toggle" class="on" aria-pressed="true" disabled>Link RPT</button></div>
     <div id="s-leg" hidden><div id="s-leg-piena"><label>Segnale del nuovo ripetitore</label>
     <div class="barra" style="background:linear-gradient(90deg,${c.scala})"></div>
     <div class="tacche"><span>${Math.round(c.scala_min)} dBm</span><span>&ge; ${Math.round(c.scala_max)}</span></div></div>
@@ -37,6 +40,7 @@ const SIM = {avvia(mappa, c, siti) {
   const $ = id => box.querySelector("#" + id), strati = L.layerGroup().addTo(mappa);
   // sotto collegamenti e pallini dei ripetitori, sopra la copertura esistente
   mappa.createPane("sim").style.cssText = "z-index:350;pointer-events:none";
+  const linkLinee = L.layerGroup(), linkPunti = L.layerGroup();
   let punto, segno, attiva, strato, occupato = false, numero = 0;
   const chiuso = () => box.classList.contains("chiuso");
 
@@ -47,8 +51,30 @@ const SIM = {avvia(mappa, c, siti) {
   }
   function pulisci() {
     strati.clearLayers(); attiva = strato = null; $("s-link").textContent = ""; $("s-leg").hidden = true;
+    mappa.removeLayer(linkLinee); mappa.removeLayer(linkPunti);
+    linkLinee.clearLayers(); linkPunti.clearLayers(); $("s-link-toggle").disabled = true;
     $("s-tab").querySelectorAll(".on").forEach(r => r.classList.remove("on"));
   }
+  function aggiornaLink() {
+    if (attiva && $("s-link-toggle").classList.contains("on")) linkLinee.addTo(mappa);
+    else mappa.removeLayer(linkLinee);
+  }
+  function aggiornaPuntiLink() {
+    if (attiva && document.getElementById("mc-rpt").classList.contains("on") && linkPunti.getLayers().length)
+      linkPunti.addTo(mappa);
+    else mappa.removeLayer(linkPunti);
+  }
+  function misuraPuntiLink() {
+    const r = Math.max(2, Math.min(7, mappa.getZoom() - 5));
+    linkPunti.eachLayer(p => p.setRadius(r));
+  }
+  $("s-link-toggle").onclick = function () {
+    this.classList.toggle("on");
+    this.setAttribute("aria-pressed", this.classList.contains("on"));
+    aggiornaLink();
+  };
+  document.getElementById("mc-rpt").addEventListener("click", aggiornaPuntiLink);
+  mappa.on("zoomend", misuraPuntiLink);
   $("s-testa").onclick = () => {
     $("s-freccia").innerHTML = box.classList.toggle("chiuso") ? "&#9660;" : "&#9650;";
     if (chiuso()) { pulisci(); if (segno) segno.remove(); segno = punto = null; $("s-via").disabled = true; }
@@ -74,16 +100,21 @@ const SIM = {avvia(mappa, c, siti) {
 
   function mostra(p) {
     pulisci(); posiziona(p.dove); attiva = p; p.voce.classList.add("on"); $("s-leg").hidden = false;
+    $("s-link-toggle").disabled = false;
     strato = L.imageOverlay(p.piena, p.angoli, {pane: "sim", className: "leaflet-image-layer"}).addTo(strati);
     vista();
     $("s-stato").textContent = `Simulazione #${p.n}`;
-    $("s-link").innerHTML = `<details><summary>Collegabili (${p.link.length})</summary><div class="elenco"></div></details>`;
+    $("s-link").innerHTML = `${p.link.length ? '<div class="chiave chiave-rpt"><i></i>RPT collegabili</div>' : ""}
+      <details><summary>Collegabili (${p.link.length})</summary><div class="elenco"></div></details>`;
     p.link.forEach(([nome, la, lo, km, dbm]) => {
       const limite = dbm < c.sens + 10;
       const t = `${nome}, ${km.toFixed(1)} km, ${Math.round(dbm)} dBm${limite ? " (al limite)" : ""}`;
-      L.polyline([p.dove, [la, lo]], {color: limite ? "#d97706" : "#dc2626", weight: 2, dashArray: limite ? "5 6" : null}).addTo(strati);
+      L.polyline([p.dove, [la, lo]], {color: limite ? "#d97706" : "#dc2626", weight: 2, dashArray: limite ? "5 6" : null}).addTo(linkLinee);
+      L.circleMarker([la, lo], {radius: 5, color: "#fff", weight: 1.5, fillColor: COLORE_LINK, fillOpacity: 1})
+        .bindTooltip(nome).addTo(linkPunti);
       $("s-link").querySelector(".elenco").appendChild(document.createElement("div")).textContent = t;
     });
+    aggiornaLink(); aggiornaPuntiLink(); misuraPuntiLink();
   }
 
   function aggiungi(p) {
