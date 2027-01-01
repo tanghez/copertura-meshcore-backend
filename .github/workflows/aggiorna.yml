@@ -50,7 +50,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q clang lld wasi-libc libc++-dev-wasm32 libclang-rt-dev-wasm32
-          test -d /tmp/itm || { git clone -q https://github.com/NTIA/itm.git /tmp/itm; cd /tmp/itm; git checkout -q 62168e686e8af4a234cf3f8067d80b543a5d52ef; sed -i 's#\.\.\\include\\#../include/#' src/*.cpp; sed -i 's/^#define DLLEXPORT.*/#define DLLEXPORT extern "C"/' include/itm.h; }
+          test -d /tmp/itm || ( git clone -q https://github.com/NTIA/itm.git /tmp/itm; cd /tmp/itm; git checkout -q 62168e686e8af4a234cf3f8067d80b543a5d52ef; sed -i 's#\.\.\\include\\#../include/#' src/*.cpp; sed -i 's/^#define DLLEXPORT.*/#define DLLEXPORT extern "C"/' include/itm.h )
           clang++ --target=wasm32-wasi -O3 -fno-exceptions -mexec-model=reactor -Wl,--export=ITM_P2P_TLS,--export=malloc /tmp/itm/src/*.cpp itm_wasm.cpp -o web/itm.wasm
 
       - name: Recupera terreno e calcoli precedenti
