@@ -46,6 +46,13 @@ jobs:
           sed -i 's/^#define DLLEXPORT.*/#define DLLEXPORT extern "C"/' include/itm.h
           g++ -O2 -shared -fPIC src/*.cpp -o "$GITHUB_WORKSPACE/libitm.so"
 
+      - name: Compila ITM per il browser
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q clang lld wasi-libc libc++-dev-wasm32 libclang-rt-dev-wasm32
+          test -d /tmp/itm || { git clone -q https://github.com/NTIA/itm.git /tmp/itm; cd /tmp/itm; git checkout -q 62168e686e8af4a234cf3f8067d80b543a5d52ef; sed -i 's#\.\.\\include\\#../include/#' src/*.cpp; sed -i 's/^#define DLLEXPORT.*/#define DLLEXPORT extern "C"/' include/itm.h; }
+          clang++ --target=wasm32-wasi -O3 -fno-exceptions -mexec-model=reactor -Wl,--export=ITM_P2P_TLS,--export=malloc /tmp/itm/src/*.cpp itm_wasm.cpp -o web/itm.wasm
+
       - name: Recupera terreno e calcoli precedenti
         uses: actions/cache/restore@v4
         with:
@@ -79,6 +86,7 @@ jobs:
           mkdir sito
           mv copertura.html sito/index.html
           mv copertura_tiles sito/
+          cp -r web confini.json sito/
           npx --yes wrangler@4 deploy --assets=sito --name copertura-meshcore-italia --compatibility-date 2026-12-01
 
       - name: Salva i nuovi ripetitori
