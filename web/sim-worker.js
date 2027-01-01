@@ -52,8 +52,8 @@ onmessage = async ({data: m}) => { try {
     }
   }
 
-  const ogni = Math.max(1, Math.round(m.passo / c.profilo)), dp = m.passo / ogni;
-  const nr = Math.floor(c.raggio * 1000 / m.passo), na = Math.round(360 / m.az);
+  const ogni = Math.max(1, Math.round(c.passo / c.profilo)), dp = c.passo / ogni;
+  const nr = Math.floor(c.raggio * 1000 / c.passo), na = Math.round(360 / c.azimut);
   const bil = m.ptx + m.gtx + c.g_rx - c.perdite - c.ostacoli;
   const raggi = [];
   for (let a = m.parte; a < na; a += m.parti) {
